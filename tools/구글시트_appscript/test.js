@@ -87,7 +87,7 @@ assert(!rel('SM-CE', '', 'SM-CE thing'));
   g[1][HEAD.indexOf('비고')] = '메모';
   g[1][HEAD.indexOf('링크(검증)')] = rich('내 자료', [[0, 4, 'https://example.com/mine']]);
   g[2][HEAD.indexOf('제조사')] = '직접입력';
-  const run = load(g, url => reply(200, url.includes('R760') ? [model('Dell PowerEdge R760', 'a'), model('Welder R760', 'b')] : []));
+  const run = load(g, url => reply(200, url.endsWith('q=server') ? [model('server', 's')] : url.includes('R760') ? [model('Dell PowerEdge R760', 'a'), model('Welder R760', 'b')] : []));
   run.collect();
   assert.strictEqual(at(g, 1, '링크(검증)'), '내 자료\nhttps://sketchfab.com/3d-models/a  Dell PowerEdge R760');
   assert(g[1][HEAD.indexOf('링크(검증)')].links.some(l => l[2] === 'https://example.com/mine'), '사람이 넣은 링크 유지');
@@ -100,13 +100,17 @@ assert(!rel('SM-CE', '', 'SM-CE thing'));
   assert.strictEqual(at(g, 1, '찾은수'), 2, '두 번 돌려도 중복 없음');
 }
 
-// Sketchfab 장애: "없음"으로 적지 않고, 두 번 실패하면 더 부르지 않는다
-{
+// Sketchfab 장애(504, 또는 200인데 0개): "없음"으로 적지 않고 품번마다 부르지 않는다
+for (const down of [() => reply(504), () => reply(200), () => { throw new Error('timeout'); }]) {
   const g = newGrid();
   let calls = 0;
-  load(g, () => { calls++; return reply(504); }).collect();
-  assert.strictEqual(calls, 2);
-  assert(g.slice(1).every(r => r[HEAD.indexOf('상태')] === '오류(재시도 예정)' && !r[HEAD.indexOf('확인일')]));
+  load(g, () => { calls++; return down(); }).collect();
+  assert.strictEqual(calls, 1);
+  const row = p => 1 + Object.keys(PARTS).indexOf(p);
+  assert.strictEqual(at(g, row('C9500-48Y4C-A'), '찾은수'), 2);
+  assert.strictEqual(at(g, row('C8300-1N1S-6T'), '상태'), '찾음');
+  assert.strictEqual(g.slice(1).filter(r => r[HEAD.indexOf('상태')] === '오류(재시도 예정)').length, 19);
+  assert(g.slice(1).every(r => !r[HEAD.indexOf('확인일')]), '장애 땐 확인일을 남기지 않아 다음에 먼저 재시도');
   assert.strictEqual(at(g, 1, '제조사'), 'Dell');
   assert(at(g, 1, '검색열기(미확인)').includes('Dell 3D가이드'));
 }

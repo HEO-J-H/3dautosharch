@@ -26,6 +26,17 @@ const MAKERS = [
 const GENERIC = /^(DELL|EMC|POWEREDGE|CISCO|CATALYST|FUJITSU|PRIMERGY|ETERNUS|HPE?|PROLIANT|LENOVO|THINKSYSTEM|SUPERMICRO|JUNIPER|SECUI|NETGEAR)$/;
 const IT_CONTEXT = /\b(SERVERS?|SWITCH(ES)?|ROUTERS?|RACK|NETWORK(ING)?|DATA ?CENTER|FIREWALL|POWEREDGE|CATALYST|PRIMERGY|ETERNUS|PROLIANT|THINKSYSTEM)\b/;
 
+// Cisco IBNG media 계정의 모델. Sketchfab 검색이 멈춰도 채우려고 적어 둔다 (2026-12-27 웹 검색으로 확인)
+const KNOWN = {
+  'C9500-48Y4C': [
+    { name: 'C9500-48Y4C (Cisco IBNG media)', url: 'https://sketchfab.com/3d-models/c9500-48y4c-9b11a2a7d0ad4d4680e8dc5c1571d682' },
+    { name: 'C9500-48Y4Cv2 (Cisco IBNG media)', url: 'https://sketchfab.com/3d-models/c9500-48y4cv2-b6dcfd02a08a4131a5fd9666ff302976' },
+  ],
+  'C8300-1N1S-6T': [
+    { name: 'C8300-1N1S-6T (Cisco IBNG media)', url: 'https://sketchfab.com/3d-models/c8300-1n1s-6t-d1e10fe4a414462fa0d64c0696b421ce' },
+  ],
+};
+
 /* ---------- 메뉴 ---------- */
 
 function onOpen() {
@@ -81,7 +92,8 @@ function collect() {
     const started = Date.now();
     const { sheet, col, rows } = readRows_();
     rows.sort((a, b) => a.checked - b.checked); // 새 품번·오래된 것부터
-    let done = 0, found = 0, failed = 0, failStreak = 0;
+    let done = 0, found = 0, failed = 0;
+    let failStreak = sketchfabAlive_() ? 0 : 2;
 
     for (const r of rows) {
       if (Date.now() - started > TIME_LIMIT_MS) break;
@@ -121,7 +133,9 @@ function writeRow_(sheet, col, r, maker, models) {
   const linkCell = cell('링크(검증)');
   const old = linkCell.getRichTextValue();
   const oldText = old ? old.getText() : String(linkCell.getValue());
-  const fresh = (models || []).filter(m => !oldText.includes(m.url));
+  const known = variants_(r.key.toUpperCase()).flatMap(v => KNOWN[v] || []);
+  const fresh = known.concat((models || []).filter(m => !known.some(k => k.url === m.url)))
+    .filter(m => !oldText.includes(m.url));
   const text = [oldText].concat(fresh.map(m => `${m.url}  ${m.name}`)).filter(String).join('\n');
   if (fresh.length) {
     const rich = SpreadsheetApp.newRichTextValue().setText(text);
@@ -227,6 +241,16 @@ function isRelevant_(query, maker, model) {
   if (tokens.join('').length > 6) return true;
   const context = [name, model.description, model.tags].join(' ').toUpperCase();
   return IT_CONTEXT.test(context) || (!!maker && context.includes(maker.toUpperCase()));
+}
+
+/** 장애 중에는 200으로 답하면서 결과만 0개일 때가 있어, 반드시 나오는 단어로 먼저 확인한다 */
+function sketchfabAlive_() {
+  try {
+    const res = UrlFetchApp.fetch('https://api.sketchfab.com/v3/search?type=models&count=1&q=server', { muteHttpExceptions: true });
+    return res.getResponseCode() === 200 && JSON.parse(res.getContentText()).results.length > 0;
+  } catch (e) {
+    return false;
+  }
 }
 
 function searchSketchfab_(key, maker) {
