@@ -130,7 +130,7 @@ for (const down of [() => reply(504), () => reply(200), () => { throw new Error(
   load(g, url => have.some(f => url.endsWith(f)) ? reply(416) : reply(404)).collect();
   assert(at(g, 1, '링크(검증)').endsWith('/poweredge-r760-rack-server-AR.glb  Dell 공식 GLB'));
   assert(at(g, 2, '링크(검증)').endsWith('/poweredge-r660xs-server-AR.glb  Dell 공식 GLB'));
-  assert.strictEqual(at(g, 1, '상태'), '찾음');
+  assert.strictEqual(at(g, 1, '상태'), '찾음(다운로드 가능)');
   assert.strictEqual(at(g, 4, '찾은수'), 0, '파일이 없으면 넣지 않는다');
 }
 
@@ -142,6 +142,21 @@ for (const down of [() => reply(504), () => reply(200), () => { throw new Error(
   run.collect();
   run.collect();
   assert.strictEqual(at(g, 1 + Object.keys(PARTS).indexOf('C8300-1N1S-6T'), '찾은수'), 1);
+}
+
+// 다운로드 가능과 보기 전용을 상태에 나눠 적고, 모르면 단정하지 않는다
+{
+  assert.strictEqual(ctx.foundLabel_([true, true]), '찾음(다운로드 가능)');
+  assert.strictEqual(ctx.foundLabel_([true, false]), '찾음(일부 다운로드 가능)');
+  assert.strictEqual(ctx.foundLabel_([false, null]), '찾음');
+  assert.strictEqual(ctx.foundLabel_([]), '찾음');
+  for (const [code, flag, want] of [[200, false, '찾음(보기 전용)'], [200, true, '찾음(다운로드 가능)'], [504, false, '찾음']]) {
+    const g = newGrid();
+    load(g, url => url.includes('/v3/models/')
+      ? { getResponseCode: () => code, getContentText: () => JSON.stringify({ isDownloadable: flag }) }
+      : reply(200, url.endsWith('q=server') ? [model('server', 's')] : [])).collect();
+    assert.strictEqual(at(g, 1 + Object.keys(PARTS).indexOf('C8300-1N1S-6T'), '상태'), want);
+  }
 }
 
 // 빈 시트는 헤더를 만든다

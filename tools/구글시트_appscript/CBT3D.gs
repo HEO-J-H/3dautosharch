@@ -164,7 +164,7 @@ function writeRow_(sheet, col, r, maker, models, official) {
 
   const count = text.split('\n').filter(s => s.trim()).length;
   cell('찾은수').setValue(count);
-  cell('상태').setValue(count ? '찾음' : models ? '자동검색 없음' : '오류(재시도 예정)');
+  cell('상태').setValue(count ? foundLabel_(urlSpans_(text).map(s => downloadable_(s.url, !!models))) : models ? '자동검색 없음' : '오류(재시도 예정)');
   if (models) cell('확인일').setValue(new Date()).setNumberFormat('yyyy-mm-dd hh:mm');
   return count;
 }
@@ -278,6 +278,26 @@ function searchSketchfab_(key, maker) {
     if (hits.length) return hits;
   }
   return [];
+}
+
+/** true = 파일을 받을 수 있음, false = 보기 전용, null = 알 수 없음 */
+function downloadable_(url, sketchfabUp) {
+  if (/\.(glb|gltf|stl|obj|fbx|step|stp|zip)$/i.test(url)) return true;
+  const id = linkId_(url);
+  if (id === url || !sketchfabUp) return null;
+  try {
+    const res = UrlFetchApp.fetch('https://api.sketchfab.com/v3/models/' + id, { muteHttpExceptions: true });
+    return res.getResponseCode() === 200 ? JSON.parse(res.getContentText()).isDownloadable === true : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function foundLabel_(flags) {
+  if (flags.length && flags.every(f => f === true)) return '찾음(다운로드 가능)';
+  if (flags.includes(true)) return '찾음(일부 다운로드 가능)';
+  if (flags.length && flags.every(f => f === false)) return '찾음(보기 전용)';
+  return '찾음';
 }
 
 function dellModel_(key) {
