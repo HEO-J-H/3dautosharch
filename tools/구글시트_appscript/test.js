@@ -108,7 +108,7 @@ for (const down of [() => reply(504), () => reply(200), () => { throw new Error(
   const g = newGrid();
   let calls = 0;
   g[1][HEAD.indexOf('검색열기(미확인)')] = rich('Sketchfab\nGrabCAD');
-  load(g, () => { calls++; return down(); }).collect();
+  load(g, url => { if (url.includes('sketchfab')) calls++; return down(); }).collect();
   assert.strictEqual(calls, 1);
   const row = p => 1 + Object.keys(PARTS).indexOf(p);
   assert.strictEqual(at(g, row('C9500-48Y4C-A'), '찾은수'), 2);
@@ -121,6 +121,17 @@ for (const down of [() => reply(504), () => reply(200), () => { throw new Error(
   const cell = g[1][HEAD.indexOf('검색열기(미확인)')];
   assert.deepStrictEqual(cell.links.map(l => cell.getText().slice(l[0], l[1])), ['Dell 3D', '공식', 'Sketchfab', 'GrabCAD', '웹']);
   assert.deepStrictEqual(g.resized, [2], '예전에 높아진 행만 높이를 줄인다');
+}
+
+// Dell 공식 GLB: 파일 이름 두 가지를 모두 찾고, Sketchfab이 멈춰도 채운다
+{
+  const g = newGrid();
+  const have = ['poweredge-r760-rack-server-AR.glb', 'poweredge-r660xs-server-AR.glb'];
+  load(g, url => have.some(f => url.endsWith(f)) ? reply(416) : reply(404)).collect();
+  assert(at(g, 1, '링크(검증)').endsWith('/poweredge-r760-rack-server-AR.glb  Dell 공식 GLB'));
+  assert(at(g, 2, '링크(검증)').endsWith('/poweredge-r660xs-server-AR.glb  Dell 공식 GLB'));
+  assert.strictEqual(at(g, 1, '상태'), '찾음');
+  assert.strictEqual(at(g, 4, '찾은수'), 0, '파일이 없으면 넣지 않는다');
 }
 
 // 빈 시트는 헤더를 만든다

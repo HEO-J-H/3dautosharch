@@ -112,9 +112,10 @@ function collect() {
           console.warn(`${r.key}: ${e.message}`);
         }
       }
+      const official = dellGlb_(r.key);
       // 검색하는 동안 사용자가 행을 옮기거나 지웠으면 쓰지 않는다
       if (!sameRow_(sheet, col, r)) continue;
-      const count = writeRow_(sheet, col, r, maker, models);
+      const count = writeRow_(sheet, col, r, maker, models, official);
       done++;
       if (count) found++;
       if (!models) failed++;
@@ -127,7 +128,7 @@ function collect() {
   }
 }
 
-function writeRow_(sheet, col, r, maker, models) {
+function writeRow_(sheet, col, r, maker, models, official) {
   const cell = name => sheet.getRange(r.row, col[name]);
   if (!r.maker && maker) cell('제조사').setValue(maker);
   const page = productPage_(r.key);
@@ -137,7 +138,7 @@ function writeRow_(sheet, col, r, maker, models) {
   const linkCell = cell('링크(검증)');
   const old = linkCell.getRichTextValue();
   const oldText = old ? old.getText() : String(linkCell.getValue());
-  const known = variants_(r.key.toUpperCase()).flatMap(v => KNOWN[v] || []);
+  const known = official.concat(variants_(r.key.toUpperCase()).flatMap(v => KNOWN[v] || []));
   const fresh = known.concat((models || []).filter(m => !known.some(k => k.url === m.url)))
     .filter(m => !oldText.includes(m.url));
   const text = [oldText].concat(fresh.map(m => `${m.url}  ${m.name}`)).filter(String).join('\n');
@@ -282,6 +283,24 @@ function searchSketchfab_(key, maker) {
 function dellModel_(key) {
   const m = key.match(/^(?:dell\s+)?(?:emc\s+)?poweredge\s+([a-z]+\d+[a-z0-9]*)$/i);
   return m ? m[1].toLowerCase() : '';
+}
+
+/** Dell 판매 페이지의 "View in 3D"가 쓰는 GLB. 파일 이름이 두 가지라 차례로 확인한다 */
+function dellGlb_(key) {
+  const m = dellModel_(key);
+  if (!m) return [];
+  for (const kind of ['rack-server', 'server']) {
+    const id = `poweredge-${m}-${kind}-AR`;
+    const url = `https://content.hmxmedia.com/${id}/gltf/${id}.glb`;
+    try {
+      // 파일 끝을 넘는 위치를 요청해 내용은 받지 않고 유무만 본다: 있으면 416, 없으면 404
+      const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Range: 'bytes=999999999-' } });
+      if (res.getResponseCode() === 416) return [{ name: 'Dell 공식 GLB', url }];
+    } catch (e) {
+      console.warn(`${key} GLB: ${e.message}`);
+    }
+  }
+  return [];
 }
 
 function productPage_(key) {
