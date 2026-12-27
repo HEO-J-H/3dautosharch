@@ -6,6 +6,8 @@
  */
 
 const HEADERS = ['품번', '제품명', '제조사', '제품페이지URL', '상태', '찾은수', '링크(검증)', '검색열기(미확인)', '확인일'];
+const LINK_SEP = ' · ';
+const SEARCH_COL_WIDTH = 270; // 검색 링크 5개가 한 줄에 들어가는 너비
 const TIME_LIMIT_MS = 4.5 * 60 * 1000; // Apps Script는 6분에 강제 종료된다
 
 // 위에서부터 먼저 맞는 것을 쓴다. 확실하지 않은 품번은 빈칸으로 둔다.
@@ -91,6 +93,8 @@ function collect() {
   try {
     const started = Date.now();
     const { sheet, col, rows } = readRows_();
+    const searchCol = col['검색열기(미확인)'];
+    if (sheet.getColumnWidth(searchCol) < SEARCH_COL_WIDTH) sheet.setColumnWidth(searchCol, SEARCH_COL_WIDTH);
     rows.sort((a, b) => a.checked - b.checked); // 새 품번·오래된 것부터
     let done = 0, found = 0, failed = 0;
     let failStreak = sketchfabAlive_() ? 0 : 2;
@@ -148,11 +152,14 @@ function writeRow_(sheet, col, r, maker, models) {
   }
 
   const links = searchLinks_(r.key, maker);
-  const label = links.map(l => l.name).join('\n');
+  const label = links.map(l => l.name).join(LINK_SEP);
   const rich = SpreadsheetApp.newRichTextValue().setText(label);
   let at = 0;
-  links.forEach(l => { rich.setLinkUrl(at, at + l.name.length, l.url); at += l.name.length + 1; });
-  cell('검색열기(미확인)').setRichTextValue(rich.build());
+  links.forEach(l => { rich.setLinkUrl(at, at + l.name.length, l.url); at += l.name.length + LINK_SEP.length; });
+  const searchCell = cell('검색열기(미확인)');
+  const wasTall = String(searchCell.getValue()).includes('\n'); // 예전 버전이 세로로 쌓아 둔 행
+  searchCell.setRichTextValue(rich.build());
+  if (wasTall) sheet.autoResizeRows(r.row, 1);
 
   const count = text.split('\n').filter(s => s.trim()).length;
   cell('찾은수').setValue(count);
@@ -288,17 +295,13 @@ function searchLinks_(key, maker) {
   const links = [];
   const dell = dellModel_(key);
   // Dell은 자동 접속을 막아 유무를 확인할 수 없다. 3D 가이드가 없는 모델은 일반 자료 화면이 열린다.
-  if (dell) links.push({ name: 'Dell 3D가이드(없는 모델도 있음)', url: productPage_(key) + '/resources/3dguides' });
+  if (dell) links.push({ name: 'Dell 3D', url: productPage_(key) + '/resources/3dguides' });
   const info = MAKERS.find(m => m.name.toLowerCase() === String(maker).toLowerCase());
-  if (info) links.push({ name: `${info.name} 공식 검색`, url: google(`site:${info.site} "${key}" (3D OR CAD OR STEP OR Visio)`) });
+  if (info) links.push({ name: '공식', url: google(`site:${info.site} "${key}" (3D OR CAD OR STEP OR Visio)`) });
   return links.concat([
     { name: 'Sketchfab', url: `https://sketchfab.com/search?type=models&q=${q}` },
     { name: 'GrabCAD', url: `https://grabcad.com/library?query=${q}` },
-    { name: 'TraceParts', url: `https://www.traceparts.com/en/search?Keywords=${q}` },
-    { name: '3D ContentCentral', url: `https://www.3dcontentcentral.com/Search.aspx?arg=${q}` },
-    { name: 'CGTrader', url: google(`site:cgtrader.com ${key}`) },
-    { name: 'TurboSquid', url: google(`site:turbosquid.com ${key}`) },
-    { name: '웹 전체', url: google(`"${key}" (3D model OR STEP OR CAD)`) },
+    { name: '웹', url: google(`"${key}" (3D model OR STEP OR CAD)`) },
   ]);
 }
 

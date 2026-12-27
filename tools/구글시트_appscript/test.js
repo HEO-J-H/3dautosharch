@@ -24,6 +24,9 @@ function load(grid, fetch) {
     getLastRow: () => grid.length,
     getLastColumn: () => (grid[0] || []).length,
     getMaxColumns: () => 26,
+    getColumnWidth: () => sheet.width || 100,
+    setColumnWidth: (c, w) => { sheet.width = w; },
+    autoResizeRows: r => { grid.resized = (grid.resized || []).concat(r); },
     getRange: (r, c, h = 1, w = 1) => {
       const range = {
         getValue: () => { const v = (grid[r - 1] || [])[c - 1] ?? ''; return v.getText ? v.getText() : v; },
@@ -104,6 +107,7 @@ assert(!rel('SM-CE', '', 'SM-CE thing'));
 for (const down of [() => reply(504), () => reply(200), () => { throw new Error('timeout'); }]) {
   const g = newGrid();
   let calls = 0;
+  g[1][HEAD.indexOf('검색열기(미확인)')] = rich('Sketchfab\nGrabCAD');
   load(g, () => { calls++; return down(); }).collect();
   assert.strictEqual(calls, 1);
   const row = p => 1 + Object.keys(PARTS).indexOf(p);
@@ -112,7 +116,11 @@ for (const down of [() => reply(504), () => reply(200), () => { throw new Error(
   assert.strictEqual(g.slice(1).filter(r => r[HEAD.indexOf('상태')] === '오류(재시도 예정)').length, 19);
   assert(g.slice(1).every(r => !r[HEAD.indexOf('확인일')]), '장애 땐 확인일을 남기지 않아 다음에 먼저 재시도');
   assert.strictEqual(at(g, 1, '제조사'), 'Dell');
-  assert(at(g, 1, '검색열기(미확인)').includes('Dell 3D가이드'));
+  assert.strictEqual(at(g, 1, '검색열기(미확인)'), 'Dell 3D · 공식 · Sketchfab · GrabCAD · 웹');
+  assert.strictEqual(at(g, row('SM-CE'), '검색열기(미확인)'), 'Sketchfab · GrabCAD · 웹');
+  const cell = g[1][HEAD.indexOf('검색열기(미확인)')];
+  assert.deepStrictEqual(cell.links.map(l => cell.getText().slice(l[0], l[1])), ['Dell 3D', '공식', 'Sketchfab', 'GrabCAD', '웹']);
+  assert.deepStrictEqual(g.resized, [2], '예전에 높아진 행만 높이를 줄인다');
 }
 
 // 빈 시트는 헤더를 만든다
