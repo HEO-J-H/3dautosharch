@@ -139,8 +139,8 @@ function writeRow_(sheet, col, r, maker, models, official) {
   const old = linkCell.getRichTextValue();
   const oldText = old ? old.getText() : String(linkCell.getValue());
   const known = official.concat(variants_(r.key.toUpperCase()).flatMap(v => KNOWN[v] || []));
-  const fresh = known.concat((models || []).filter(m => !known.some(k => k.url === m.url)))
-    .filter(m => !oldText.includes(m.url));
+  const fresh = known.concat((models || []).filter(m => !known.some(k => linkId_(k.url) === linkId_(m.url))))
+    .filter(m => !oldText.includes(linkId_(m.url)));
   const text = [oldText].concat(fresh.map(m => `${m.url}  ${m.name}`)).filter(String).join('\n');
   if (fresh.length) {
     const rich = SpreadsheetApp.newRichTextValue().setText(text);
@@ -322,6 +322,12 @@ function searchLinks_(key, maker) {
     { name: 'GrabCAD', url: `https://grabcad.com/library?query=${q}` },
     { name: '웹', url: google(`"${key}" (3D model OR STEP OR CAD)`) },
   ]);
+}
+
+/** Sketchfab은 같은 모델도 주소 앞부분이 달라질 수 있어 끝의 고유번호로 비교한다 */
+function linkId_(url) {
+  const m = url.match(/[0-9a-f]{32}$/);
+  return m ? m[0] : url;
 }
 
 function urlSpans_(text) {

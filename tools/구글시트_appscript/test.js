@@ -134,6 +134,16 @@ for (const down of [() => reply(504), () => reply(200), () => { throw new Error(
   assert.strictEqual(at(g, 4, '찾은수'), 0, '파일이 없으면 넣지 않는다');
 }
 
+// 주소 앞부분만 다른 같은 Sketchfab 모델은 한 번만 넣는다
+{
+  const g = newGrid();
+  const same = model('C8300-1N1S-6T', 'none-d1e10fe4a414462fa0d64c0696b421ce');
+  const run = load(g, url => reply(200, url.endsWith('q=server') || url.includes('C8300-1N1S-6T') ? [same] : []));
+  run.collect();
+  run.collect();
+  assert.strictEqual(at(g, 1 + Object.keys(PARTS).indexOf('C8300-1N1S-6T'), '찾은수'), 1);
+}
+
 // 빈 시트는 헤더를 만든다
 {
   const g = [];
